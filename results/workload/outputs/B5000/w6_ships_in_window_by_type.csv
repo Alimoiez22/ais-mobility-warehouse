@@ -1,0 +1,19 @@
+ship_type,ships
+Cargo,27
+Diving,1
+Dredging,5
+Fishing,1
+Law enforcement,4
+Military,1
+Other,5
+Passenger,32
+Pilot,4
+Pleasure,39
+Port tender,3
+Reserved,1
+Sailing,19
+SAR,4
+Tanker,5
+Towing,1
+Tug,5
+Unknown,4

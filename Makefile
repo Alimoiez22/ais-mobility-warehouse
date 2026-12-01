@@ -18,10 +18,10 @@ MAX_KN ?= 60
 PSQL = docker compose exec -T db psql -v ON_ERROR_STOP=1 -U $(POSTGRES_USER) -d $(POSTGRES_DB)
 PSQLQ = $(PSQL) -q
 
-.PHONY: all up init download load profile clean trips trips-check star olap bench figures summary dashboard test test-fixture status psql logs down destroy
+.PHONY: all up init download load profile clean trips trips-check star olap bench figures summary dashboard designs compare compare-bench test test-fixture status psql logs down destroy
 
 ## all: run the full pipeline from the raw file to the figures
-all: init download load profile clean trips star olap bench figures summary dashboard
+all: init download load profile clean trips star olap bench designs compare figures summary dashboard
 
 ## up: start the database and wait until it is healthy
 up:
@@ -86,6 +86,7 @@ bench:
 ## figures: regenerate every figure from the result files
 figures:
 	uv run python benchmarks/plot.py
+	uv run python benchmarks/plot_workload.py
 
 ## summary: collect all headline numbers into results/summary.md
 summary:
@@ -98,11 +99,29 @@ dashboard:
 	$(PSQLQ) --csv -f /sql/45_trip_tracks.sql > data/trip_tracks.csv
 	uv run python scripts/dashboard.py
 
+## designs: build what the design comparison needs on top of the star schema: zones, a GiST
+##          index on fact_position, and the grid-cell design B at 1 km and 5 km (timed, tested)
+designs:
+	uv run python benchmarks/workload.py build --trip-gap $(TRIP_GAP)
+
+## compare: run the 9 workload queries on designs A, B1000, B5000 and C, save every answer,
+##          measure B and C against A, and record the storage of each design
+compare:
+	uv run python benchmarks/workload.py results
+	uv run python benchmarks/workload.py storage
+
+## compare-bench: time the workload on every design (5 warm runs; 3 cold runs, each after a
+##                PostgreSQL restart and a page-cache drop), then draw the figures
+compare-bench:
+	uv run python benchmarks/workload.py bench
+	uv run python benchmarks/plot_workload.py
+
 ## test: rerun all data tests against the current database
 test:
 	$(PSQLQ) -f /sql/tests/test_clean.sql
 	$(PSQLQ) -f /sql/tests/test_trips.sql
 	$(PSQLQ) -v trip_gap=$(TRIP_GAP) -f /sql/tests/test_star.sql
+	$(PSQLQ) -f /sql/tests/test_design_b.sql
 
 ## test-fixture: run the whole pipeline on the small synthetic fixture in a separate database
 ##               (ais_test) and compare with known answers; does not touch the real data

@@ -25,3 +25,5 @@ desktop.ini
 # Local pipeline output logs
 run.log
 reload.log
+compare.log
+bench.log

@@ -116,6 +116,8 @@ The two fact grains turned out to matter. Position-level questions (Q1–Q3) sca
 
 ### 4.4 RQ3: spatial indexes
 
+> **Note, 1 December 2026: this section needs the author's revision.** The numbers and the explanation below are from the run of 3 November, made with PostgreSQL's default settings (128 MB buffer cache). The benchmark was rerun on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache). The plans and page counts are unchanged, but plain GiST on the small window went from 512 ms (2.0×) to 63 ms (12.6×), while the sorted copy stayed at 8 to 10 ms (99×). So part of the gap described below came from the small buffer cache, not only from the physical order of the rows. Current numbers: `results/summary.md`; the 3 November run: `results/bench_2026-11-03_default_settings/`.
+
 | Query | No index | GiST | SP-GiST | GiST, sorted rows |
 |---|---|---|---|---|
 | B1 small window | 1,008 ms | 512 ms (2.0×) | 523 ms (1.9×) | **9.9 ms (102×)** |
@@ -133,6 +135,34 @@ Medians of five runs; speed-up relative to no index. Data pages read (shared buf
 The page counts explain the latencies. Positions were stored in time order, so the reports inside any small area were spread over the whole table. For B1, the index found the matching rows quickly, but fetching them still touched 31% of all pages, and for the large window B2 the index was slower than a full scan. Sorting the rows by location put neighbouring positions on the same pages: the same GiST index then read 45 times fewer pages for B1 and 26 times fewer for B2. The physical order of the data mattered more than the choice between GiST and SP-GiST, which behaved almost identically for window queries.
 
 For nearest-neighbour search the picture is different. GiST supports ordered `<->` scans, so B3 read 47 pages and finished in half a millisecond. With SP-GiST the planner did not use the index for this query: it read the whole table and sorted it, so SP-GiST gave no benefit.
+
+### 4.5 RQ4: three ways to store the same positions
+
+*Added on 1 December 2026. The method is in [`docs/design_comparison.md`](../design_comparison.md);
+the tables and figures are generated into [`results/summary.md`](../../results/summary.md),
+section "RQ4". This subsection states the set-up only.*
+
+The same cleaned day is stored in three designs: the point star schema of section 3.3
+(design A), one row per visit of a ship to a square grid cell of 1 km or 5 km (design B), and
+one row per trip as a MobilityDB `tgeompoint` (design C). Nine queries are written for each
+design that can answer them, following the query patterns of TDWbench (Moussa, Bimonte and
+Wrembel, 2026), which compares designs A and B at larger scale. Each design is measured on
+storage, on query time with a warm and with a cold cache, and on how far its answers are from
+those of design A.
+
+Three points about reading the numbers:
+
+1. Design A is the reference, not the truth. It keeps every cleaned report, but what it
+   reports still depends on how often a ship transmits.
+2. Design B loses information in two ways that can be told apart in the results: cells on a
+   zone border are counted wholly in or wholly out (queries W1, W2, W6, W7), and movement
+   inside a cell is not seen (W3). Where neither applies (W8, W9) its answers are exact.
+3. Design C differs from A partly by definition: it interpolates between reports, so it sees a
+   ship cross a zone between two reports and places the crossing on the border.
+
+**Interpretation: to be written by the author.** Which design to recommend for which kind of
+question, and what surprised him in the results, belong here in his own words, with a small
+decision table.
 
 ## 5. Threats to validity
 
@@ -167,6 +197,7 @@ Data: Danish Maritime Authority; contains data used in accordance with the condi
 ## References
 
 - Vaisman, A. and Zimányi, E. (2022). *Data Warehouse Systems: Design and Implementation*, 2nd edition. Springer.
+- Moussa, R., Bimonte, S. and Wrembel, R. (2026). How to Implement your Trajectory Data Warehouse? Design and Evaluation. *Proceedings of the Workshops of the EDBT/ICDT 2026 Joint Conference*, CEUR-WS Vol. 4192.
 - Zimányi, E., Sakr, M. and Lesuisse, A. (2020). MobilityDB: A Mobility Database Based on PostgreSQL and PostGIS. *ACM Transactions on Database Systems* 45(4).
 - ITU-R Recommendation M.1371: Technical characteristics for an automatic identification system using time division multiple access in the VHF maritime mobile frequency band.
 - Danish Maritime Authority, historical AIS data: <https://web.ais.dk/aisdata/>

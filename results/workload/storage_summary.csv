@@ -1,0 +1,5 @@
+design,fact_table,fact_rows,fact_table_bytes,fact_index_bytes,design_total_bytes,shared_dimensions_also_needed
+A,dw.fact_position,9145393,999235584,941957120,1942183936,
+B1000,dwb.fact_cell_visit_1000,196650,18341888,19881984,49291264,dw.dim_ship dw.dim_time
+B5000,dwb.fact_cell_visit_5000,45161,4243456,4382720,9830400,dw.dim_ship dw.dim_time
+C,dw.fact_trip,4488,234758144,393216,235151360,dw.dim_ship dw.dim_time

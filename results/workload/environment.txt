@@ -1,0 +1,21 @@
+measured_at_utc: 2026-12-01 17:35:38
+git_commit: da66f76
+host_os: Windows-11-10.0.26300-SP0
+host_cpu: Intel64 Family 6 Model 140 Stepping 1, GenuineIntel
+docker_cpus: 8
+docker_mem_bytes: 4107956224
+docker_kernel: 6.18.58.1-microsoft-standard-WSL2
+server: PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+postgis: 3.6.4
+mobilitydb: 1.3.0
+shared_buffers: 1GB
+work_mem: 64MB
+maintenance_work_mem: 512MB
+effective_cache_size: 3GB
+max_parallel_workers_per_gather: 2
+random_page_cost: 1.1
+jit: on
+rows_in_dw.fact_position: 9145393
+rows_in_dw.fact_trip: 4488
+rows_in_dwb.fact_cell_visit_1000: 196650
+rows_in_dwb.fact_cell_visit_5000: 45161

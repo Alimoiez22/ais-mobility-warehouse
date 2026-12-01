@@ -59,25 +59,121 @@ Full results: `results/olap/`.
 
 | Query | Index | Median (ms) | IQR (ms) | Speed-up vs none |
 |---|---|---|---|---|
-| B1_small_window | none | 1,008.04 | 66.46 | 1.0 |
-| B2_large_window | none | 979.45 | 86.15 | 1.0 |
-| B3_knn_10 | none | 2,567.72 | 207.48 | 1.0 |
-| B1_small_window | gist | 511.89 | 5.44 | 2.0 |
-| B2_large_window | gist | 1,099.14 | 114.96 | 0.9 |
-| B3_knn_10 | gist | 0.57 | 0.10 | 4520.6 |
-| B1_small_window | spgist | 523.34 | 26.39 | 1.9 |
-| B2_large_window | spgist | 1,086.16 | 54.86 | 0.9 |
-| B3_knn_10 | spgist | 2,277.31 | 186.17 | 1.1 |
-| B1_small_window | gist_sorted | 9.86 | 1.27 | 102.2 |
-| B2_large_window | gist_sorted | 72.66 | 8.52 | 13.5 |
-| B3_knn_10 | gist_sorted | 0.50 | 0.10 | 5115.0 |
+| B1_small_window | none | 800.01 | 15.68 | 1.0 |
+| B2_large_window | none | 793.38 | 56.47 | 1.0 |
+| B3_knn_10 | none | 2,200.88 | 418.72 | 1.0 |
+| B1_small_window | gist | 63.34 | 13.21 | 12.6 |
+| B2_large_window | gist | 292.30 | 161.17 | 2.7 |
+| B3_knn_10 | gist | 0.53 | 0.07 | 4176.2 |
+| B1_small_window | spgist | 66.35 | 15.90 | 12.1 |
+| B2_large_window | spgist | 322.16 | 128.15 | 2.5 |
+| B3_knn_10 | spgist | 2,587.19 | 456.92 | 0.9 |
+| B1_small_window | gist_sorted | 8.08 | 1.58 | 99.1 |
+| B2_large_window | gist_sorted | 71.71 | 22.81 | 11.1 |
+| B3_knn_10 | gist_sorted | 0.72 | 0.21 | 3052.5 |
 
 | Index | Table | Sort time (s) | Index build (s) | Size |
 |---|---|---|---|---|
-| gist | dw.fact_position | 0.0 | 15.7 | 362 MB |
-| spgist | dw.fact_position | 0.0 | 47.1 | 417 MB |
-| gist_sorted | dw.fact_position_sorted | 25.4 | 15.9 | 362 MB |
+| gist | dw.fact_position | 0.0 | 16.2 | 362 MB |
+| spgist | dw.fact_position | 0.0 | 43.7 | 417 MB |
+| gist_sorted | dw.fact_position_sorted | 26.4 | 14.5 | 362 MB |
 
 ![Benchmark](../docs/figures/benchmark.png)
 
 Hardware and settings: `results/bench/environment.txt`. Plans: `results/bench/plans/`.
+
+## RQ4: three ways to store the same positions
+
+A = one row per position report (star schema); B = one row per visit of a ship to a grid cell (1 km and 5 km); C = one row per trip as a MobilityDB `tgeompoint`. Design A is the reference for accuracy because it keeps every cleaned report unchanged.
+
+### Storage
+
+| Design | Fact table | Rows | Table (MB) | Indexes (MB) | Total (MB) | Rows vs A |
+|---|---|---|---|---|---|---|
+| A | `dw.fact_position` | 9,145,393 | 952.9 | 898.3 | 1,851.3 | 100.00% |
+| B1000 | `dwb.fact_cell_visit_1000` | 196,650 | 17.5 | 19.0 | 36.5 | 2.15% |
+| B5000 | `dwb.fact_cell_visit_5000` | 45,161 | 4.0 | 4.2 | 8.2 | 0.49% |
+| C | `dw.fact_trip` | 4,488 | 223.9 | 0.4 | 224.3 | 0.05% |
+
+![Storage](../docs/figures/designs_storage.png)
+
+### Build time
+
+| Step | Design | Seconds |
+|---|---|---|
+| GiST index on fact_position.geom | A | 21.1 |
+| zones (50_zones.sql) | all | 0.7 |
+| project positions to UTM, number track pieces (51) | B | 40.5 |
+| cell visits, 1000 m (52) | B1000 | 25.6 |
+| cell visits, 5000 m (52) | B5000 | 17.5 |
+
+### Query time in ms, warm cache: median of the measured runs, IQR in brackets
+
+| Query | A | B1000 | B5000 | C |
+|---|---|---|---|---|
+| w1_reports_per_zone | 6,384.23 (1,829.92) | 215.56 (29.81) | 23.63 (4.12) | n/a |
+| w2_ships_per_zone | 7,734.57 (727.26) | 152.20 (1.60) | 29.76 (0.69) | 1,074.73 (304.98) |
+| w3_distance_per_zone | 36,289.63 (857.31) | 598.06 (355.65) | 77.44 (13.45) | 19,554.44 (668.99) |
+| w4_ship_hours_per_zone | 29,879.44 (1,595.12) | 447.66 (124.44) | 78.07 (7.70) | 17,110.59 (151.36) |
+| w5_ships_per_hour | 7,659.45 (479.03) | 362.74 (43.77) | 91.96 (4.98) | 48.43 (5.51) |
+| w6_ships_in_window_by_type | 183.93 (34.00) | 6.85 (0.39) | 1.66 (0.24) | 506.17 (79.63) |
+| w7_first_entry_great_belt | 620.34 (351.86) | 13.85 (1.49) | 3.93 (2.16) | 1,166.08 (107.79) |
+| w8_ships_per_5km_cell | 10,123.70 (681.31) | 210.34 (13.57) | 47.24 (3.31) | n/a |
+| w9_avg_speed_per_ship_type | 2,083.08 (486.19) | 78.38 (50.12) | 19.91 (2.20) | n/a |
+
+### Query time in ms, cold cache: PostgreSQL restarted and the page cache dropped before every run
+
+| Query | A | B1000 | B5000 | C |
+|---|---|---|---|---|
+| w1_reports_per_zone | 19,859.67 (361.37) | 401.97 (96.84) | 95.01 (15.61) | n/a |
+| w2_ships_per_zone | 21,892.52 (362.61) | 431.21 (62.13) | 105.08 (37.99) | 1,159.94 (150.44) |
+| w3_distance_per_zone | 46,865.55 (1,594.63) | 1,029.14 (183.31) | 176.02 (24.52) | 20,531.00 (350.18) |
+| w4_ship_hours_per_zone | 41,880.35 (1,305.24) | 852.19 (145.08) | 162.35 (2.50) | 18,509.56 (529.32) |
+| w5_ships_per_hour | 7,932.26 (764.68) | 665.78 (267.31) | 230.05 (46.26) | 107.08 (19.88) |
+| w6_ships_in_window_by_type | 368.20 (70.79) | 269.49 (15.60) | 51.10 (11.60) | 707.98 (95.33) |
+| w7_first_entry_great_belt | 15,432.29 (960.89) | 249.13 (15.73) | 53.04 (5.16) | 1,502.28 (290.66) |
+| w8_ships_per_5km_cell | 10,735.11 (955.09) | 339.54 (96.36) | 43.48 (17.58) | n/a |
+| w9_avg_speed_per_ship_type | 2,589.89 (297.02) | 69.91 (15.84) | 20.13 (0.86) | n/a |
+
+n/a = the design cannot answer the query (reasons in `results/workload/accuracy.csv`).
+
+![Runtime](../docs/figures/designs_runtime.png)
+
+### Difference from design A
+
+Per result group (zone, hour, ship type, ship or cell), matched on its key. For design C part of the difference is a difference of definition (interpolated path against discrete reports); each `sql/workload/*.c.sql` file states it. For W7 the measure is a timestamp in seconds, so read the RMSE (seconds); the relative columns are meaningless there.
+
+| Query | Design | Measure | Groups in A | Missing | Extra | RMSE | Mean rel. diff (%) | Max rel. diff (%) | Total in A | Total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| w1_reports_per_zone | B1000 | avg_sog_kn | 7 | 0 | 0 | 0.00878878 | 0.100556 | 0.287589 | 36.7728 | 36.7864 |
+| w1_reports_per_zone | B1000 | reports | 7 | 0 | 0 | 1032.89 | 0.218496 | 0.804876 | 2.95163e+06 | 2.95505e+06 |
+| w1_reports_per_zone | B5000 | avg_sog_kn | 7 | 0 | 0 | 0.111003 | 1.7935 | 5.98229 | 36.7728 | 37.2472 |
+| w1_reports_per_zone | B5000 | reports | 7 | 0 | 0 | 7233.42 | 1.86581 | 8.16463 | 2.95163e+06 | 2.94911e+06 |
+| w2_ships_per_zone | B1000 | ships | 7 | 0 | 0 | 1.36277 | 0.411107 | 1.53846 | 1276 | 1281 |
+| w2_ships_per_zone | B5000 | ships | 7 | 0 | 0 | 3.35942 | 1.55323 | 4.61538 | 1276 | 1283 |
+| w2_ships_per_zone | C | ships | 7 | 0 | 0 | 2.32993 | 1.07694 | 3.07692 | 1276 | 1268 |
+| w3_distance_per_zone | B1000 | distance_km | 7 | 0 | 0 | 2531.95 | 24.7798 | 31.469 | 58591.5 | 73306.3 |
+| w3_distance_per_zone | B5000 | distance_km | 7 | 0 | 0 | 2764.29 | 22.5759 | 30.8332 | 58591.5 | 73387.2 |
+| w3_distance_per_zone | C | distance_km | 7 | 0 | 0 | 113.059 | 0.495135 | 1.6142 | 58591.5 | 58934.4 |
+| w4_ship_hours_per_zone | B1000 | ship_hours | 7 | 0 | 0 | 19.3405 | 0.271837 | 1.46925 | 14395.3 | 14451.2 |
+| w4_ship_hours_per_zone | B5000 | ship_hours | 7 | 0 | 0 | 62.5204 | 2.21367 | 13.4066 | 14395.3 | 14269.4 |
+| w4_ship_hours_per_zone | C | ship_hours | 7 | 0 | 0 | 9.53605 | 0.360618 | 0.467229 | 14395.3 | 14339.2 |
+| w5_ships_per_hour | B1000 | ships | 24 | 0 | 0 | 0 | 0 | 0 | 54490 | 54490 |
+| w5_ships_per_hour | B5000 | ships | 24 | 0 | 0 | 0 | 0 | 0 | 54490 | 54490 |
+| w5_ships_per_hour | C | ships | 24 | 0 | 0 | 35.5235 | 1.52443 | 2.40447 | 54490 | 53658 |
+| w6_ships_in_window_by_type | B1000 | ships | 18 | 0 | 0 | 0.471405 | 0.584795 | 10.5263 | 161 | 163 |
+| w6_ships_in_window_by_type | B5000 | ships | 18 | 0 | 0 | 0 | 0 | 0 | 161 | 161 |
+| w6_ships_in_window_by_type | C | ships | 18 | 0 | 0 | 0.333333 | 2.77778 | 25 | 161 | 159 |
+| w7_first_entry_great_belt | B1000 | first_seen_epoch | 130 | 0 | 2 | 40.7325 | 9.67863e-07 | 1.85723e-05 | 2.33089e+11 | 2.33089e+11 |
+| w7_first_entry_great_belt | B5000 | first_seen_epoch | 130 | 6 | 0 | 2666.37 | 2.61956e-05 | 0.0016423 | 2.22331e+11 | 2.22331e+11 |
+| w7_first_entry_great_belt | C | first_seen_epoch | 130 | 0 | 1 | 2591.89 | 1.28175e-05 | 0.00164821 | 2.33089e+11 | 2.33089e+11 |
+| w8_ships_per_5km_cell | B1000 | ships | 4690 | 0 | 0 | 0 | 0 | 0 | 35094 | 35094 |
+| w8_ships_per_5km_cell | B5000 | ships | 4690 | 0 | 0 | 0 | 0 | 0 | 35094 | 35094 |
+| w9_avg_speed_per_ship_type | B1000 | avg_sog_kn | 25 | 0 | 0 | 0 | 0 | 0 | 64.7469 | 64.7469 |
+| w9_avg_speed_per_ship_type | B1000 | reports | 25 | 0 | 0 | 0 | 0 | 0 | 9.14539e+06 | 9.14539e+06 |
+| w9_avg_speed_per_ship_type | B5000 | avg_sog_kn | 25 | 0 | 0 | 0 | 0 | 0 | 64.7469 | 64.7469 |
+| w9_avg_speed_per_ship_type | B5000 | reports | 25 | 0 | 0 | 0 | 0 | 0 | 9.14539e+06 | 9.14539e+06 |
+
+![Accuracy](../docs/figures/designs_accuracy.png)
+
+Environment: `results/workload/environment.txt`. Plans: `results/workload/plans/`. Every answer: `results/workload/outputs/`.

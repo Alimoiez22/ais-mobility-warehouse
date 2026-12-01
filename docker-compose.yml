@@ -20,6 +20,37 @@ services:
       # SQL files and downloaded data are visible inside the container, read-only.
       - ./sql:/sql:ro
       - ./data:/data:ro
+    # Server settings, sized for the 4 GB Docker virtual machine the project runs in
+    # (see the Windows notes in the README). Everything not listed stays at its default.
+    command:
+      - postgres
+      # PostgreSQL's own page cache. The usual starting point is a quarter of memory.
+      - -c
+      - shared_buffers=1GB
+      # A planner hint only (nothing is allocated): how much of the data the planner may
+      # assume is cached by PostgreSQL and the operating system together.
+      - -c
+      - effective_cache_size=3GB
+      # Memory for ONE sort or hash step. A parallel query can run several at once, so
+      # this is kept far below shared_buffers. The default (4MB) pushed the large window
+      # sorts of the cleaning and trip steps to disk.
+      - -c
+      - work_mem=64MB
+      # Memory for index builds and VACUUM.
+      - -c
+      - maintenance_work_mem=512MB
+      # The disk is an NVMe SSD, where a random page read costs about the same as a
+      # sequential one. The default (4.0) assumes a spinning disk and makes the planner
+      # avoid index scans that would be faster here.
+      - -c
+      - random_page_cost=1.1
+      # Fewer forced checkpoints during the bulk loads.
+      - -c
+      - max_wal_size=4GB
+    # Give PostgreSQL up to five minutes to shut down cleanly when the container stops.
+    # Docker's default is 10 seconds and then a hard kill; a hard kill counts as a crash,
+    # and after a crash PostgreSQL empties every UNLOGGED table (decision 19).
+    stop_grace_period: 5m
     # Larger shared memory so PostgreSQL can run parallel queries on big tables.
     shm_size: 1gb
     healthcheck:

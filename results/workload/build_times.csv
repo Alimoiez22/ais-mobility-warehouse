@@ -1,0 +1,6 @@
+step,design,seconds
+GiST index on fact_position.geom,A,21.1
+zones (50_zones.sql),all,0.7
+"project positions to UTM, number track pieces (51)",B,40.5
+"cell visits, 1000 m (52)",B1000,25.6
+"cell visits, 5000 m (52)",B5000,17.5

@@ -11,12 +11,13 @@ compares what the database produces with EXPECTED.
 What the file contains (all on 26/10/2026, the day dim_time is built for):
 
   Valid ships
-    A 219000001  Class A  60 reports, one per minute from 08:00, heading east at 55.0 N,
+    A 219000001  Class A  60 reports, one per minute from 08:00, heading east at 55.3 N (leaves the
+                          Great Belt window of sql/50_zones.sql at 11.2 E),
                           with a 20-minute silence after the 40th report
     B 219000002  Class B  40 reports, one every 2 minutes from 10:00, with a 45-minute
                           silence after the 30th report
     C 219000003  Class A  1 report (a single report cannot form a trip)
-    D 265000004  Class A  15 reports, one every 3 minutes from 14:00, moored (same position)
+    D 265000004  Class A  15 reports, one every 3 minutes from 07:30, moored in the Oresund window
 
   Deliberate problems, one group per cleaning rule
     rule 1  12 exact copies of ship A reports
@@ -44,7 +45,7 @@ HEADER = ["# Timestamp", "Type of mobile", "MMSI", "Latitude", "Longitude", "Nav
 DAY = datetime(2026, 10, 26)
 SHIP_A, SHIP_B, SHIP_C, SHIP_D = 219000001, 219000002, 219000003, 265000004
 JUMP_INDEX = 20          # which ship A report is moved north (rule 6)
-A_LAT, A_LON0, A_LON_STEP = 55.0, 11.0, 0.005   # ship A: 0.005 degrees of longitude per minute
+A_LAT, A_LON0, A_LON_STEP = 55.3, 11.0, 0.005   # ship A: 0.005 degrees of longitude per minute
 
 # What the pipeline must produce from this file. Derived by hand from the lists above.
 EXPECTED = {
@@ -124,7 +125,7 @@ def build_rows() -> list[list[str]]:
 
     # Ship D: moored, same position every 3 minutes.
     for i in range(15):
-        ts = DAY.replace(hour=14) + timedelta(minutes=3 * i)
+        ts = DAY.replace(hour=7, minute=30) + timedelta(minutes=3 * i)
         add(row(ts, "Class A", SHIP_D, 55.7, 12.6, "Moored", "0.0", "", "FIXTURE MOORED",
                 "Passenger", "10", "60"), ts)
 

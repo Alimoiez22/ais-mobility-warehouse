@@ -64,7 +64,7 @@ def test_position_jump_is_removed_and_its_neighbours_are_kept(db):
     for neighbour in (times[make_fixture.JUMP_INDEX - 1], times[make_fixture.JUMP_INDEX + 1]):
         assert db.scalar(
             f"SELECT count(*) FROM clean.ais WHERE mmsi = {SHIP_A} AND ts_utc = '{neighbour}'") == "1"
-    assert db.scalar(f"SELECT max(lat) FROM clean.ais WHERE mmsi = {SHIP_A}") == "55"
+    assert float(db.scalar(f"SELECT max(lat) FROM clean.ais WHERE mmsi = {SHIP_A}")) == make_fixture.A_LAT
 
 
 def test_same_second_rule_keeps_the_first_report(db):

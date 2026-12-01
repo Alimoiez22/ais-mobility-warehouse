@@ -9,6 +9,7 @@ Requires the database container to be running: `make up`.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -93,4 +94,6 @@ def db() -> Database:
     test.file("41_star_etl.sql", {"trip_gap": TRIP_GAP})
 
     yield test
-    admin.psql(["-c", f"DROP DATABASE IF EXISTS {TEST_DB}"])
+    # Set KEEP_TEST_DB=1 to keep ais_test afterwards and look at it with psql.
+    if not os.environ.get("KEEP_TEST_DB"):
+        admin.psql(["-c", f"DROP DATABASE IF EXISTS {TEST_DB}"])

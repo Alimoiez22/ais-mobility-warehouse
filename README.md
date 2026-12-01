@@ -68,6 +68,17 @@ flowchart LR
 
 `make test` reruns every data test against the current database.
 
+## Tests
+
+Two kinds of test, both run from the Makefile:
+
+| Command | What it checks | Needs the real data? |
+|---|---|---|
+| `make test` | SQL checks on the loaded warehouse: the cleaning log adds up, every rule holds on the result, every report is in a trip or counted as a single, no orphan keys | Yes |
+| `make test-fixture` | Runs the same SQL files on a 155-row synthetic file where the right answer is known in advance (how many rows each rule removes, how many trips each gap value gives, one trip length checked against an independent calculation). Uses a separate database, `ais_test`, so the real data is not touched | No |
+
+The fixture is built by [`tests/make_fixture.py`](tests/make_fixture.py) and contains no DMA data. GitHub Actions runs `make test-fixture`'s test suite on every push ([workflow](.github/workflows/ci.yml)).
+
 ## Data model
 
 | Table | Grain | Rows |

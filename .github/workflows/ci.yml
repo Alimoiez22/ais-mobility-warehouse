@@ -1,0 +1,38 @@
+# Runs the whole SQL pipeline on the synthetic fixture (tests/fixtures/ais_fixture.csv)
+# in the same pinned MobilityDB image the project uses. No DMA data is downloaded.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      - name: Start the database (PostgreSQL + PostGIS + MobilityDB, pinned by digest)
+        run: docker compose up -d --wait
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install Python dependencies from the lockfile
+        run: uv sync --locked
+
+      - name: Run the pipeline tests on the fixture
+        run: uv run pytest -v
+
+      - name: Database log (only if something failed)
+        if: failure()
+        run: docker compose logs --tail=100 db

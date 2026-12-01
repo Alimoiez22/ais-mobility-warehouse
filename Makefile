@@ -18,7 +18,7 @@ MAX_KN ?= 60
 PSQL = docker compose exec -T db psql -v ON_ERROR_STOP=1 -U $(POSTGRES_USER) -d $(POSTGRES_DB)
 PSQLQ = $(PSQL) -q
 
-.PHONY: all up init download load profile clean trips trips-check star olap bench figures summary dashboard test status psql logs down destroy
+.PHONY: all up init download load profile clean trips trips-check star olap bench figures summary dashboard test test-fixture status psql logs down destroy
 
 ## all: run the full pipeline from the raw file to the figures
 all: init download load profile clean trips star olap bench figures summary dashboard
@@ -103,6 +103,11 @@ test:
 	$(PSQLQ) -f /sql/tests/test_clean.sql
 	$(PSQLQ) -f /sql/tests/test_trips.sql
 	$(PSQLQ) -v trip_gap=$(TRIP_GAP) -f /sql/tests/test_star.sql
+
+## test-fixture: run the whole pipeline on the small synthetic fixture in a separate database
+##               (ais_test) and compare with known answers; does not touch the real data
+test-fixture: up
+	uv run pytest -v
 
 ## status: show the container state and the installed extension versions
 status:

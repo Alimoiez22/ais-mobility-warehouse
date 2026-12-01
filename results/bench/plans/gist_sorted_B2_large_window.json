@@ -2,19 +2,19 @@
   "Plan": {
     "Node Type": "Aggregate",
     "Strategy": "Plain",
-    "Partial Mode": "Finalize",
+    "Partial Mode": "Simple",
     "Parallel Aware": false,
     "Async Capable": false,
-    "Startup Cost": 167177.88,
-    "Total Cost": 167177.89,
+    "Startup Cost": 116498.45,
+    "Total Cost": 116498.46,
     "Plan Rows": 1,
     "Plan Width": 8,
-    "Actual Startup Time": 42.21,
-    "Actual Total Time": 48.731,
+    "Actual Startup Time": 38.272,
+    "Actual Total Time": 38.274,
     "Actual Rows": 1.0,
     "Actual Loops": 1,
     "Disabled": false,
-    "Shared Hit Blocks": 3912,
+    "Shared Hit Blocks": 3870,
     "Shared Read Blocks": 0,
     "Shared Dirtied Blocks": 0,
     "Shared Written Blocks": 0,
@@ -26,23 +26,26 @@
     "Temp Written Blocks": 0,
     "Plans": [
       {
-        "Node Type": "Gather",
+        "Node Type": "Bitmap Heap Scan",
         "Parent Relationship": "Outer",
         "Parallel Aware": false,
         "Async Capable": false,
-        "Startup Cost": 167177.67,
-        "Total Cost": 167177.88,
-        "Plan Rows": 2,
-        "Plan Width": 8,
-        "Actual Startup Time": 41.985,
-        "Actual Total Time": 48.704,
-        "Actual Rows": 3.0,
+        "Relation Name": "fact_position_sorted",
+        "Alias": "fact_position_sorted",
+        "Startup Cost": 2681.48,
+        "Total Cost": 115995.52,
+        "Plan Rows": 201170,
+        "Plan Width": 0,
+        "Actual Startup Time": 13.888,
+        "Actual Total Time": 30.377,
+        "Actual Rows": 206721.0,
         "Actual Loops": 1,
         "Disabled": false,
-        "Workers Planned": 2,
-        "Workers Launched": 2,
-        "Single Copy": false,
-        "Shared Hit Blocks": 3912,
+        "Recheck Cond": "(geom && '0103000020E610000001000000050000009A99999999992540CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCCCC4B406666666666662640CDCCCCCCCCCC4B406666666666662640CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCC8C4B40'::geometry)",
+        "Rows Removed by Index Recheck": 0,
+        "Exact Heap Blocks": 2789,
+        "Lossy Heap Blocks": 0,
+        "Shared Hit Blocks": 3870,
         "Shared Read Blocks": 0,
         "Shared Dirtied Blocks": 0,
         "Shared Written Blocks": 0,
@@ -54,22 +57,23 @@
         "Temp Written Blocks": 0,
         "Plans": [
           {
-            "Node Type": "Aggregate",
-            "Strategy": "Plain",
-            "Partial Mode": "Partial",
+            "Node Type": "Bitmap Index Scan",
             "Parent Relationship": "Outer",
             "Parallel Aware": false,
             "Async Capable": false,
-            "Startup Cost": 166177.67,
-            "Total Cost": 166177.68,
-            "Plan Rows": 1,
-            "Plan Width": 8,
-            "Actual Startup Time": 22.424,
-            "Actual Total Time": 22.426,
-            "Actual Rows": 1.0,
-            "Actual Loops": 3,
+            "Index Name": "bench_sorted_geom_idx",
+            "Startup Cost": 0.0,
+            "Total Cost": 2631.19,
+            "Plan Rows": 201170,
+            "Plan Width": 0,
+            "Actual Startup Time": 10.4,
+            "Actual Total Time": 10.401,
+            "Actual Rows": 206721.0,
+            "Actual Loops": 1,
             "Disabled": false,
-            "Shared Hit Blocks": 3912,
+            "Index Cond": "(geom && '0103000020E610000001000000050000009A99999999992540CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCCCC4B406666666666662640CDCCCCCCCCCC4B406666666666662640CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCC8C4B40'::geometry)",
+            "Index Searches": 1,
+            "Shared Hit Blocks": 1081,
             "Shared Read Blocks": 0,
             "Shared Dirtied Blocks": 0,
             "Shared Written Blocks": 0,
@@ -78,91 +82,14 @@
             "Local Dirtied Blocks": 0,
             "Local Written Blocks": 0,
             "Temp Read Blocks": 0,
-            "Temp Written Blocks": 0,
-            "Workers": [],
-            "Plans": [
-              {
-                "Node Type": "Bitmap Heap Scan",
-                "Parent Relationship": "Outer",
-                "Parallel Aware": true,
-                "Async Capable": false,
-                "Relation Name": "fact_position_sorted",
-                "Alias": "fact_position_sorted",
-                "Startup Cost": 5661.24,
-                "Total Cost": 165967.34,
-                "Plan Rows": 84130,
-                "Plan Width": 0,
-                "Actual Startup Time": 10.604,
-                "Actual Total Time": 18.593,
-                "Actual Rows": 68907.0,
-                "Actual Loops": 3,
-                "Disabled": false,
-                "Recheck Cond": "(geom && '0103000020E610000001000000050000009A99999999992540CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCCCC4B406666666666662640CDCCCCCCCCCC4B406666666666662640CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCC8C4B40'::geometry)",
-                "Rows Removed by Index Recheck": 0,
-                "Exact Heap Blocks": 1644,
-                "Lossy Heap Blocks": 0,
-                "Shared Hit Blocks": 3912,
-                "Shared Read Blocks": 0,
-                "Shared Dirtied Blocks": 0,
-                "Shared Written Blocks": 0,
-                "Local Hit Blocks": 0,
-                "Local Read Blocks": 0,
-                "Local Dirtied Blocks": 0,
-                "Local Written Blocks": 0,
-                "Temp Read Blocks": 0,
-                "Temp Written Blocks": 0,
-                "Workers": [
-                  {
-                    "Worker Number": 0,
-                    "Exact Heap Blocks": 582,
-                    "Lossy Heap Blocks": 0
-                  },
-                  {
-                    "Worker Number": 1,
-                    "Exact Heap Blocks": 565,
-                    "Lossy Heap Blocks": 0
-                  }
-                ],
-                "Plans": [
-                  {
-                    "Node Type": "Bitmap Index Scan",
-                    "Parent Relationship": "Outer",
-                    "Parallel Aware": false,
-                    "Async Capable": false,
-                    "Index Name": "bench_sorted_geom_idx",
-                    "Startup Cost": 0.0,
-                    "Total Cost": 5610.76,
-                    "Plan Rows": 201913,
-                    "Plan Width": 0,
-                    "Actual Startup Time": 14.562,
-                    "Actual Total Time": 14.562,
-                    "Actual Rows": 206721.0,
-                    "Actual Loops": 1,
-                    "Disabled": false,
-                    "Index Cond": "(geom && '0103000020E610000001000000050000009A99999999992540CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCCCC4B406666666666662640CDCCCCCCCCCC4B406666666666662640CDCCCCCCCC8C4B409A99999999992540CDCCCCCCCC8C4B40'::geometry)",
-                    "Index Searches": 1,
-                    "Shared Hit Blocks": 1081,
-                    "Shared Read Blocks": 0,
-                    "Shared Dirtied Blocks": 0,
-                    "Shared Written Blocks": 0,
-                    "Local Hit Blocks": 0,
-                    "Local Read Blocks": 0,
-                    "Local Dirtied Blocks": 0,
-                    "Local Written Blocks": 0,
-                    "Temp Read Blocks": 0,
-                    "Temp Written Blocks": 0,
-                    "Workers": []
-                  }
-                ]
-              }
-            ]
+            "Temp Written Blocks": 0
           }
         ]
       }
     ]
   },
   "Planning": {
-    "Shared Hit Blocks": 100,
+    "Shared Hit Blocks": 101,
     "Shared Read Blocks": 0,
     "Shared Dirtied Blocks": 0,
     "Shared Written Blocks": 0,
@@ -173,10 +100,10 @@
     "Temp Read Blocks": 0,
     "Temp Written Blocks": 0
   },
-  "Planning Time": 0.576,
+  "Planning Time": 0.505,
   "Triggers": [],
   "JIT": {
-    "Functions": 17,
+    "Functions": 5,
     "Options": {
       "Inlining": false,
       "Optimization": false,
@@ -185,14 +112,14 @@
     },
     "Timing": {
       "Generation": {
-        "Deform": 0.354,
-        "Total": 0.987
+        "Deform": 0.075,
+        "Total": 0.189
       },
       "Inlining": 0.0,
-      "Optimization": 1.023,
-      "Emission": 15.534,
-      "Total": 17.544
+      "Optimization": 0.238,
+      "Emission": 2.939,
+      "Total": 3.367
     }
   },
-  "Execution Time": 72.663
+  "Execution Time": 52.992
 }

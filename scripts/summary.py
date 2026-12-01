@@ -145,7 +145,9 @@ def design_comparison() -> list[str]:
         md += ["### Difference from design A", "",
                "Per result group (zone, hour, ship type, ship or cell), matched on its key. "
                "For design C part of the difference is a difference of definition "
-               "(interpolated path against discrete reports); each `sql/workload/*.c.sql` file states it.", "",
+               "(interpolated path against discrete reports); each `sql/workload/*.c.sql` file states it. "
+               "For W7 the measure is a timestamp in seconds, so read the RMSE (seconds); "
+               "the relative columns are meaningless there.", "",
                table(["Query", "Design", "Measure", "Groups in A", "Missing", "Extra", "RMSE",
                       "Mean rel. diff (%)", "Max rel. diff (%)", "Total in A", "Total"],
                      [[a["query"], a["design"], a["measure"], a["groups_ref"], a["missing"], a["extra"], a["rmse"],

@@ -116,6 +116,8 @@ The two fact grains turned out to matter. Position-level questions (Q1–Q3) sca
 
 ### 4.4 RQ3: spatial indexes
 
+> **Note, 1 December 2026: this section needs the author's revision.** The numbers and the explanation below are from the run of 3 November, made with PostgreSQL's default settings (128 MB buffer cache). The benchmark was rerun on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache). The plans and page counts are unchanged, but plain GiST on the small window went from 512 ms (2.0×) to 63 ms (12.6×), while the sorted copy stayed at 8 to 10 ms (99×). So part of the gap described below came from the small buffer cache, not only from the physical order of the rows. Current numbers: `results/summary.md`; the 3 November run: `results/bench_2026-11-03_default_settings/`.
+
 | Query | No index | GiST | SP-GiST | GiST, sorted rows |
 |---|---|---|---|---|
 | B1 small window | 1,008 ms | 512 ms (2.0×) | 523 ms (1.9×) | **9.9 ms (102×)** |

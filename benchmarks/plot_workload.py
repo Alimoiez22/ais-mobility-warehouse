@@ -128,6 +128,9 @@ def accuracy_figure() -> None:
 
 
 def main() -> int:
+    if not (RESULTS / "storage_summary.csv").exists():
+        print("No design comparison results yet (run `make compare`); nothing drawn.")
+        return 0
     FIGURES.mkdir(parents=True, exist_ok=True)
     storage_figure()
     accuracy_figure()

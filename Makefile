@@ -86,6 +86,7 @@ bench:
 ## figures: regenerate every figure from the result files
 figures:
 	uv run python benchmarks/plot.py
+	uv run python benchmarks/plot_workload.py
 
 ## summary: collect all headline numbers into results/summary.md
 summary:

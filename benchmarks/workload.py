@@ -62,7 +62,7 @@ import dbutil  # noqa: E402
 
 ROOT = dbutil.REPO_ROOT
 SQL_DIR = ROOT / "sql" / "workload"
-OUT = ROOT / "results" / "workload"
+OUT = Path(os.environ.get("WORKLOAD_OUT", ROOT / "results" / "workload"))
 
 # design -> (query file suffix, cell size or None)
 DESIGNS: dict[str, tuple[str, int | None]] = {

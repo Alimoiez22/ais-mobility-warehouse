@@ -85,9 +85,75 @@ def main() -> int:
         md += ["![Benchmark](../docs/figures/benchmark.png)", "",
                "Hardware and settings: `results/bench/environment.txt`. Plans: `results/bench/plans/`.", ""]
 
+    md += design_comparison()
+
     (R / "summary.md").write_text("\n".join(md), encoding="utf-8", newline="\n")
     print("Wrote results/summary.md")
     return 0
+
+
+DESIGNS = ["A", "B1000", "B5000", "C"]
+
+
+def design_comparison() -> list[str]:
+    """RQ4: the same day stored three ways (results/workload/, written by benchmarks/workload.py)."""
+    W = R / "workload"
+    storage, accuracy, timing = read(W / "storage_summary.csv"), read(W / "accuracy.csv"), read(W / "summary.csv")
+    if not storage:
+        return []
+    md = ["## RQ4: three ways to store the same positions", "",
+          "A = one row per position report (star schema); B = one row per visit of a ship to a grid cell "
+          "(1 km and 5 km); C = one row per trip as a MobilityDB `tgeompoint`. "
+          "Design A is the reference for accuracy because it keeps every cleaned report unchanged.", "",
+          "### Storage", "",
+          table(["Design", "Fact table", "Rows", "Table (MB)", "Indexes (MB)", "Total (MB)", "Rows vs A"],
+                [[d["design"], f"`{d['fact_table']}`", n(d["fact_rows"]),
+                  f"{int(d['fact_table_bytes']) / 2**20:,.1f}", f"{int(d['fact_index_bytes']) / 2**20:,.1f}",
+                  f"{(int(d['fact_table_bytes']) + int(d['fact_index_bytes'])) / 2**20:,.1f}",
+                  f"{int(d['fact_rows']) / int(storage[0]['fact_rows']) * 100:.2f}%"] for d in storage]),
+          "", "![Storage](../docs/figures/designs_storage.png)", ""]
+
+    builds = read(W / "build_times.csv")
+    if builds:
+        md += ["### Build time", "", table(["Step", "Design", "Seconds"],
+                                           [[b["step"], b["design"], b["seconds"]] for b in builds]), ""]
+
+    if timing:
+        queries = list(dict.fromkeys(t["query"] for t in timing))
+        for state, title in (("warm", "warm cache: median of the measured runs, IQR in brackets"),
+                             ("cold", "cold cache: PostgreSQL restarted and the page cache dropped before every run")):
+            cells = {(t["query"], t["design"]): t for t in timing if t["cache_state"] == state}
+            if not cells:
+                continue
+
+            def cell(query: str, design: str) -> str:
+                t = cells.get((query, design))
+                if t is None:
+                    return "n/a"
+                if not t["median_ms"]:
+                    return "timeout"
+                text = n(t["median_ms"])
+                return f"{text} ({n(t['iqr_ms'])})" if t["iqr_ms"] else text
+
+            md += [f"### Query time in ms, {title}", "",
+                   table(["Query"] + DESIGNS, [[q] + [cell(q, d) for d in DESIGNS] for q in queries]), ""]
+        md += ["n/a = the design cannot answer the query (reasons in `results/workload/accuracy.csv`).", "",
+               "![Runtime](../docs/figures/designs_runtime.png)", ""]
+
+    if accuracy:
+        rows = [a for a in accuracy if a["measure"]]
+        md += ["### Difference from design A", "",
+               "Per result group (zone, hour, ship type, ship or cell), matched on its key. "
+               "For design C part of the difference is a difference of definition "
+               "(interpolated path against discrete reports); each `sql/workload/*.c.sql` file states it.", "",
+               table(["Query", "Design", "Measure", "Groups in A", "Missing", "Extra", "RMSE",
+                      "Mean rel. diff (%)", "Max rel. diff (%)", "Total in A", "Total"],
+                     [[a["query"], a["design"], a["measure"], a["groups_ref"], a["missing"], a["extra"], a["rmse"],
+                       a["mean_abs_rel_err_pct"], a["max_abs_rel_err_pct"], a["total_ref"], a["total"]] for a in rows]),
+               "", "![Accuracy](../docs/figures/designs_accuracy.png)", "",
+               "Environment: `results/workload/environment.txt`. Plans: `results/workload/plans/`. "
+               "Every answer: `results/workload/outputs/`.", ""]
+    return md
 
 
 if __name__ == "__main__":

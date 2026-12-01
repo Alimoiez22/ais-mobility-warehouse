@@ -4,7 +4,9 @@ A reproducible spatiotemporal data warehouse built from one day of real ship-tra
 
 ![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-336791) ![PostGIS 3.6](https://img.shields.io/badge/PostGIS-3.6-5a8f29) ![MobilityDB 1.3](https://img.shields.io/badge/MobilityDB-1.3-1f6feb) ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab) ![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)
 
-**[Live dashboard](https://alimoiez22.github.io/ais-mobility-warehouse/)** · [Report](docs/report/report.md) · [Decision log](docs/decisions.md) · [Generated summary](results/summary.md)
+**[Live dashboard](https://alimoiez22.github.io/ais-mobility-warehouse/)** · [Report](docs/report/report.md) · [Design comparison method](docs/design_comparison.md) · [Decision log](docs/decisions.md) · [Generated summary](results/summary.md)
+
+[![ci](https://github.com/Alimoiez22/ais-mobility-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/Alimoiez22/ais-mobility-warehouse/actions/workflows/ci.yml)
 
 [![Dashboard: 1,957 ship trips around Denmark on 26 October 2026](docs/figures/dashboard.png)](https://alimoiez22.github.io/ais-mobility-warehouse/)
 
@@ -24,6 +26,7 @@ All numbers are produced by `make all` from the raw file and stored in [`results
 - **RQ1:** What data-quality problems exist in raw AIS data, and how many rows does each cleaning rule remove?
 - **RQ2:** Can a multidimensional model (MultiDim, Vaisman & Zimányi) answer realistic maritime questions with OLAP queries?
 - **RQ3:** How much do spatial indexes (none vs GiST vs SP-GiST) change query latency? Five timed runs after two warm-ups, median and IQR, `EXPLAIN (ANALYZE, BUFFERS)` plans saved.
+- **RQ4:** For the same day and the same nine queries, how do three storage designs compare on storage, query time and distance from the raw-position answers: a point star schema (A), grid-cell visits at 1 km and 5 km (B), and MobilityDB trips (C)? Warm and cold cache. Method: [`docs/design_comparison.md`](docs/design_comparison.md).
 
 ## Architecture
 
@@ -62,6 +65,9 @@ flowchart LR
 | Star schema | `make star` | Four dimensions, two fact tables, foreign keys, integrity tests | `results/star_counts.csv` |
 | OLAP | `make olap` | 8 business questions | `results/olap/`, `results/olap_runtimes.csv` |
 | Benchmark | `make bench` | 3 spatial queries × 4 setups, 2 warm-ups + 5 runs, plans saved | `results/bench/` |
+| Designs | `make designs` | Zones, GiST index, and the grid-cell design B at 1 km and 5 km; each step timed; tests | `results/workload/build_times.csv` |
+| Compare | `make compare` | 9 queries on designs A, B (two sizes) and C; every answer saved; B and C measured against A; storage per design | `results/workload/` |
+| Compare, timed | `make compare-bench` | The same queries timed: 5 warm runs, then 3 cold runs, each after a PostgreSQL restart and a page-cache drop. Not part of `make all` because it restarts the database many times | `results/workload/timings.csv`, `summary.csv` |
 | Figures | `make figures` | Charts from the result files | `docs/figures/` |
 | Summary | `make summary` | Headline numbers in one file | `results/summary.md` |
 | Dashboard | `make dashboard` | Export simplified trip lines, build a self-contained results page | `docs/index.html` |
@@ -104,13 +110,16 @@ DDL with column comments: [`sql/40_star_schema.sql`](sql/40_star_schema.sql). Th
 ├── data.lock.json           URL, size and SHA-256 of the source file
 ├── sql/                     numbered SQL, run in order (10 load, 2x clean, 3x trips, 4x star schema)
 │   ├── olap/                the 8 business questions
+│   ├── workload/            the 9 comparison queries, one file per design (.a .b .c)
 │   └── tests/               data tests that fail loudly (RAISE EXCEPTION)
 ├── scripts/                 download, profiling, OLAP runner, summary, dashboard builder
-├── benchmarks/              index benchmark runner and plots
+├── benchmarks/              index benchmark (run.py), design comparison (workload.py), plots
+├── tests/                   synthetic fixture with known answers; pytest runs the real SQL on it
 ├── results/                 every generated number (CSV, Markdown, EXPLAIN plans)
 └── docs/
     ├── index.html           the dashboard (GitHub Pages)
     ├── report/report.md     the project report
+    ├── design_comparison.md method of the three-design comparison (RQ4)
     ├── decisions.md         decision log with reasons and evidence
     └── figures/             generated charts and the dashboard screenshot
 ```
@@ -148,8 +157,19 @@ A full run takes about 1.5 hours on a laptop, plus the download. Steps can be re
 - Timestamps are treated as UTC. Checked on 4 Nov 2026: neither the DMA data pages nor its AIS data policy state the zone, so this stays an assumption; only the hourly figures would shift if it were wrong.
 - The spatial dimension is a regular grid, not real sea areas.
 - Cleaning rule 6 removes isolated position jumps only. Ships whose positions are wrong for a long stretch are not caught; 5 of 4,488 trips still average more than 50 knots.
-- Benchmark times are warm-cache, on one laptop inside Docker's WSL2 VM with 4 GB of memory. Absolute times will differ elsewhere; the relative differences and the page counts are the result.
+- All times are measured on one laptop inside Docker's WSL2 VM with 4 GB of memory, with the benchmark client on the same machine. Absolute times will differ elsewhere; the relative differences and the page counts are the result. The index benchmark (RQ3) is warm-cache only; the design comparison (RQ4) also has cold-cache runs.
+- The design comparison covers one day. It says nothing about a month of data or a cluster; for scale see TDWbench (below).
+- The zones of the design comparison are seven rectangles chosen for this project, not real sea-area boundaries.
 - Staging and warehouse tables are `UNLOGGED` for load speed, so an unclean database shutdown empties them; `make load` rebuilds them from the source file.
+
+## Prior work this builds on
+
+This project follows existing work and does not claim novelty.
+
+- **MobilityDB workshop, chapter "Managing Ship Trajectories (AIS)"** ([PDF](https://mobilitydb.github.io/MobilityDB-workshop/master/mobilitydb-workshop.pdf)): loading a DMA daily file and building `tgeompoint` trips per ship. The trip construction here follows it. The workshop does not clean the data; the six logged cleaning rules, the star schema and the benchmarks are added here.
+- **TDWbench**: Moussa, Bimonte and Wrembel, *How to Implement your Trajectory Data Warehouse? Design and Evaluation*, Workshops of EDBT/ICDT 2026 ([CEUR-WS Vol. 4192](https://ceur-ws.org/Vol-4192/BMDA-paper1.pdf)). It compares a point-based and a cell-based warehouse schema on DMA AIS data by storage, query time and RMSE. RQ4 follows that idea on one day of data and adds MobilityDB trips as a third design, cold-cache runs, and a written definition of what each design computes per query.
+- **ULB INFO-H-415 (Advanced Databases)** has an assignment on MobilityDB with DMA AIS data. This project was not done for that course but covers similar ground.
+- **MultiDim model**: Vaisman and Zimányi, *Data Warehouse Systems* (2nd ed., Springer 2022), for the conceptual schema.
 
 ## Data source and attribution
 
@@ -165,7 +185,7 @@ Terms, as checked on 4 Nov 2026 in DMA's [AIS data management policy](https://dm
 
 ## How this project was built
 
-Ali Moiez defined the project and its research questions, set up the environment, ran every pipeline step on his own machine, checked the outputs, and worked through the infrastructure failures during the full runs, including tracing repeated crashes to Docker's virtual disk on a full system drive. Much of the code (SQL, Python scripts, Makefile, Docker setup and the dashboard) was written with an AI assistant (Claude) under his direction, which also proposed the initial design decisions. Every decision is recorded in [`docs/decisions.md`](docs/decisions.md) with its evidence and its review status.
+Ali Moiez defined the project and its research questions, set up the environment, ran every pipeline step on his own machine, checked the outputs, and worked through the infrastructure failures during the full runs, including tracing repeated crashes to Docker's virtual disk on a full system drive. Much of the code (SQL, Python scripts, Makefile, Docker setup and the dashboard) was written with an AI assistant (Claude) under his direction, which also proposed the initial design decisions. The tests, the continuous-integration workflow and the design comparison (RQ4) were added on 1 December 2026 in the same way: written and run by the AI assistant on his machine, at his request. Every decision is recorded in [`docs/decisions.md`](docs/decisions.md) with its evidence and its review status.
 
 ## Citation
 

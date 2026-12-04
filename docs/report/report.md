@@ -4,7 +4,7 @@
 
 ## Abstract
 
-Ships broadcast their position several times a minute through the Automatic Identification System (AIS). Public AIS archives are a rich source for maritime analytics, but the raw files are large and noisy. This project builds a reproducible warehouse on one full day of AIS data from the Danish Maritime Authority (26 October 2026, 15,808,081 reports) using PostgreSQL 18, PostGIS 3.6 and MobilityDB 1.3 in Docker. Three questions are studied. **RQ1:** six logged cleaning rules removed 42.1% of the raw reports; exact duplicates alone account for 38.4%. **RQ2:** a star schema with two fact tables (9,145,393 positions, 4,488 trips) and four dimensions answers eight analytical questions, including ROLLUP, CUBE, spatio-temporal windows and ship-to-ship proximity. **RQ3:** a GiST index alone sped up a small spatial window query only 2.0×, because the matching rows were scattered across 31% of the table's pages; the same index on a spatially sorted copy read 45× fewer pages and ran 102× faster than a full scan. Every number is regenerated from the raw file by one command (`make all`).
+Ships broadcast their position several times a minute through the Automatic Identification System (AIS). Public AIS archives are a rich source for maritime analytics, but the raw files are large and noisy. This project builds a reproducible warehouse on one full day of AIS data from the Danish Maritime Authority (26 October 2026, 15,808,081 reports) using PostgreSQL 18, PostGIS 3.6 and MobilityDB 1.3 in Docker. Three questions are studied. **RQ1:** six logged cleaning rules removed 42.1% of the raw reports; exact duplicates alone account for 38.4%. **RQ2:** a star schema with two fact tables (9,145,393 positions, 4,488 trips) and four dimensions answers eight analytical questions, including ROLLUP, CUBE, spatio-temporal windows and ship-to-ship proximity. **RQ3:** with a 1 GB buffer cache, a GiST index alone made a small spatial window query 12.6× faster than a full scan, and the same index on a spatially sorted copy made it 99× faster (an earlier run with PostgreSQL's default 128 MB cache gave 2.0× and 102×; both runs are kept). Every number is regenerated from the raw file by one command (`make all`).
 
 ## 1. Introduction
 
@@ -116,7 +116,19 @@ The two fact grains turned out to matter. Position-level questions (Q1–Q3) sca
 
 ### 4.4 RQ3: spatial indexes
 
-> **Note, 1 December 2026: this section needs the author's revision.** The numbers and the explanation below are from the run of 3 November, made with PostgreSQL's default settings (128 MB buffer cache). The benchmark was rerun on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache). The plans and page counts are unchanged, but plain GiST on the small window went from 512 ms (2.0×) to 63 ms (12.6×), while the sorted copy stayed at 8 to 10 ms (99×). So part of the gap described below came from the small buffer cache, not only from the physical order of the rows. Current numbers: `results/summary.md`; the 3 November run: `results/bench_2026-11-03_default_settings/`.
+> **Note: the tables below now show both runs. The explanation that follows still needs the author's revision;** it was written for the run of 3 November, made with PostgreSQL's default settings (128 MB buffer cache). The benchmark was rerun on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache). The plans and page counts are unchanged, but plain GiST on the small window went from 512 ms (2.0×) to 63 ms (12.6×), while the sorted copy stayed at 8 to 10 ms (99×). So part of the gap described below came from the small buffer cache, not only from the physical order of the rows. Current numbers: `results/summary.md`; the 3 November run: `results/bench_2026-11-03_default_settings/`.
+
+| Query | No index | GiST | SP-GiST | GiST, sorted rows |
+|---|---|---|---|---|
+Current run (1 December 2026, 1 GB buffer cache; median of 5 warm runs, from `results/summary.md`):
+
+| Query | No index | GiST | SP-GiST | GiST, sorted rows |
+|---|---|---|---|---|
+| B1 small window | 800 ms | 63.3 ms (12.6×) | 66.4 ms (12.1×) | **8.1 ms (99×)** |
+| B2 large window | 793 ms | 292 ms (2.7×) | 322 ms (2.5×) | **71.7 ms (11.1×)** |
+| B3 10 nearest | 2,201 ms | **0.53 ms (4,176×)** | 2,587 ms (0.9×) | 0.72 ms (3,053×) |
+
+Earlier run (3 November 2026, default 128 MB buffer cache, from `results/bench_2026-11-03_default_settings/`):
 
 | Query | No index | GiST | SP-GiST | GiST, sorted rows |
 |---|---|---|---|---|

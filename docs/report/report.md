@@ -116,10 +116,8 @@ The two fact grains turned out to matter. Position-level questions (Q1–Q3) sca
 
 ### 4.4 RQ3: spatial indexes
 
-> **Note: the tables below now show both runs. The explanation that follows still needs the author's revision;** it was written for the run of 3 November, made with PostgreSQL's default settings (128 MB buffer cache). The benchmark was rerun on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache). The plans and page counts are unchanged, but plain GiST on the small window went from 512 ms (2.0×) to 63 ms (12.6×), while the sorted copy stayed at 8 to 10 ms (99×). So part of the gap described below came from the small buffer cache, not only from the physical order of the rows. Current numbers: `results/summary.md`; the 3 November run: `results/bench_2026-11-03_default_settings/`.
+The benchmark was run twice: on 3 November with PostgreSQL's default settings (128 MB buffer cache) and on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache, decision 31). The explanation below covers both runs; it was revised on 9 December, drafted by Claude and approved by the author.
 
-| Query | No index | GiST | SP-GiST | GiST, sorted rows |
-|---|---|---|---|---|
 Current run (1 December 2026, 1 GB buffer cache; median of 5 warm runs, from `results/summary.md`):
 
 | Query | No index | GiST | SP-GiST | GiST, sorted rows |
@@ -144,7 +142,9 @@ Medians of five runs; speed-up relative to no index. Data pages read (shared buf
 | B2 | 121,939 | 101,801 | 106,298 | 3,912 |
 | B3 | 122,015 | 47 | 122,015 | 37 |
 
-The page counts explain the latencies. Positions were stored in time order, so the reports inside any small area were spread over the whole table. For B1, the index found the matching rows quickly, but fetching them still touched 31% of all pages, and for the large window B2 the index was slower than a full scan. Sorting the rows by location put neighbouring positions on the same pages: the same GiST index then read 45 times fewer pages for B1 and 26 times fewer for B2. The physical order of the data mattered more than the choice between GiST and SP-GiST, which behaved almost identically for window queries.
+The page counts explain the pattern. Positions were stored in time order, so the reports inside any small area were spread over the whole table. For B1 the index found the matching rows quickly, but fetching them still touched 38,127 pages (31% of the table), and for the large window B2 it touched 101,801 pages (83%). Sorting the rows by location put neighbouring positions on the same pages: the same GiST index then touched 45 times fewer pages for B1 and 26 times fewer for B2.
+
+The page counts are the same in both runs, so the plans did not change; the timings changed because of caching. With the default 128 MB buffer cache, those scattered page touches were expensive, and plain GiST on B2 was even slightly slower than a full scan (0.9×). With the 1 GB cache, which can hold most of the 953 MB table, the same touches are cheaper, and plain GiST reaches 12.6× on B1 and 2.7× on B2. The sorted copy was fast in both runs (102× and 99× on B1) because it touches few pages whatever the cache size. The physical order of the data mattered more than the choice between GiST and SP-GiST, which behaved almost identically for window queries, and it made the result much less sensitive to memory settings.
 
 For nearest-neighbour search the picture is different. GiST supports ordered `<->` scans, so B3 read 47 pages and finished in half a millisecond. With SP-GiST the planner did not use the index for this query: it read the whole table and sorted it, so SP-GiST gave no benefit.
 
@@ -172,15 +172,25 @@ Three points about reading the numbers:
 3. Design C differs from A partly by definition: it interpolates between reports, so it sees a
    ship cross a zone between two reports and places the crossing on the border.
 
-**Interpretation: to be written by the author.** Which design to recommend for which kind of
-question, and what surprised him in the results, belong here in his own words, with a small
-decision table.
+**Interpretation.** *Drafted by Claude from `results/summary.md` and approved by the author on 9 December 2026 ("Yes, approve all"). One point was corrected after approval and before publishing: the first draft said design A was the right choice for small spatial windows, but design B at 1 km answers them faster with small differences, so A's row now says "exact answers" instead.*
+
+For counts and averages per zone or cell, grid-cell visits (design B at 1 km) are the practical choice. They take 36.5 MB against 1,851 MB for the point table (2%), answer W1, W2, W8 and W9 27 to 51 times faster than design A in warm runs, and stay close to A: mean differences under 0.5% for reports, ships and ship-hours per zone, and exact answers for ships per cell (W8) and average speed per ship type (W9), because B stores the count and the sum of speeds (decision 27).
+
+The surprise was distance. Design B overstates distance per zone by about 25% (W3), and smaller cells do not help: the mean difference is 24.8% at 1 km and 22.6% at 5 km. Trajectories (design C) get distance within 0.5% of design A, and they are the fastest design for ships per hour (W5: 48 ms against 7.7 s for A and 363 ms for B at 1 km). Design A remains the reference when an exact answer is needed, such as the first report of each ship inside a zone (W7), and it is faster than C on the two window queries (W6, W7).
+
+| Kind of question | Recommended design | Why (from the RQ4 results) |
+|---|---|---|
+| Counts and averages per zone or cell | B, 1 km cells | 2% of A's storage, 27 to 51 times faster, differences under 0.5% |
+| Small spatial windows, first entry into a zone | B, 1 km cells, if small differences are acceptable | W6 in 7 ms and W7 in 14 ms; W7 finds 2 extra ships of 130, times off by about 41 s (RMSE) |
+| Distance travelled, time spent along a path | C, trajectories | Distance within 0.5% of A; B is about 25% too high at any cell size |
+| Ships present per hour | C, trajectories | 48 ms, against 363 ms for B and 7.7 s for A |
+| Exact answers, or questions no summary was built for | A, point table | Keeps every cleaned report; the reference for the others |
 
 ## 5. Threats to validity
 
 - **One day, one provider.** Traffic patterns, error rates and duplicate shares may differ on other days, in other seasons and in other countries' data.
-- **Warm cache only.** Cold-cache timings could not be forced reliably inside Docker on Windows, so the absolute numbers favour repeated queries. The page counts do not depend on caching and support the same conclusions.
-- **One machine, default settings.** A 4 GB VM with `shared_buffers` of 128 MB; a tuned server would change absolute times.
+- **Mostly warm cache.** The index benchmark (RQ3) uses warm runs; the design comparison (RQ4) also has cold runs, forced by restarting PostgreSQL and dropping the page cache of Docker's virtual machine (decision 30). Cold runs on Windows Docker are still not the same as a cold server, so absolute numbers favour repeated queries. The page counts do not depend on caching and support the same conclusions.
+- **One machine, modest settings.** A 4 GB VM with `shared_buffers` of 1 GB and the other settings in `docker-compose.yml` (decision 31); the first index run used the 128 MB default. A larger server would change absolute times, as the two RQ3 runs already show.
 - **Sorted copy.** The sorted table was built once for the benchmark. A production table receiving new data would need periodic re-sorting (for example `CLUSTER`) to keep the benefit.
 - **Cleaning thresholds.** The 60-knot jump threshold and the 30-minute trip gap are judgement calls. They are documented in the decision log and parameterised in the Makefile (`MAX_KN`, `TRIP_GAP`).
 - **UTC assumption.** If DMA timestamps were local time, the hourly figures would shift by one hour; no other result would change.

@@ -1,5 +1,7 @@
 # AIS Mobility Data Warehouse
 
+**[Project report (PDF)](report/Project_Report.pdf)** · [read it on GitHub](report/Project_Report.md)
+
 A reproducible spatiotemporal data warehouse built from one day of real ship-tracking data: **15.8 million AIS position reports** from Danish waters, cleaned with logged rules, turned into ship trips with MobilityDB, modelled as a star schema, queried with OLAP SQL, and used to benchmark spatial indexes.
 
 ![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-336791) ![PostGIS 3.6](https://img.shields.io/badge/PostGIS-3.6-5a8f29) ![MobilityDB 1.3](https://img.shields.io/badge/MobilityDB-1.3-1f6feb) ![Docker](https://img.shields.io/badge/Docker-Compose-2496ed) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab) ![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)

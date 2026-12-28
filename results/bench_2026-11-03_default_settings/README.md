@@ -6,5 +6,6 @@ see `environment.txt`). The current results in `results/bench/` were measured on
 2026 with the settings now fixed in `docker-compose.yml` (`shared_buffers` 1 GB and others).
 
 The two runs differ most on the small-window query with a plain GiST index: 512 ms here,
-63 ms in the rerun, for the same plan reading the same 38,131 table pages. Same code, same
-data, same queries; only the server settings changed.
+63 ms in the rerun, for the same plan touching almost the same number of pages (38,127 here,
+38,131 in the rerun). Same code, same data, same queries; only the server settings changed. On
+the large window the plan itself changed too: here it was parallel with a lossy bitmap.

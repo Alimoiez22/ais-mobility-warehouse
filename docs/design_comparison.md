@@ -23,7 +23,8 @@ This comparison is not a new idea and does not claim to be.
 - **The MobilityDB workshop, chapter "Managing Ship Trajectories (AIS)"** (Zimányi, Sakr and
   others) shows how to load a DMA daily file, build `tgeompoint` sequences per ship and query
   them, and uses EPSG:25832 for DMA data. Design C and the choice of EPSG:25832 for the grid
-  follow it. The workshop does not clean the data and does not compare designs.
+  follow it. The workshop does only basic cleaning (a coordinate window and one row per ship
+  and timestamp), states that thorough cleaning is out of its scope, and does not compare designs.
 - **ULB course INFO-H-415 (Advanced Databases)** sets an assignment on MobilityDB with DMA AIS
   data. This project was not written for that course, but it covers similar ground.
 
@@ -133,6 +134,7 @@ table of each design. Design B is partitioned by cell size, so each size is meas
   or on a server; TDWbench is the place to look for scale.
 - One machine runs both the database and the benchmark client, inside Docker's virtual machine
   with 4 GB of memory.
+- Design C was measured without a spatial index: design A has a GiST index on its points, but `dw.fact_trip` has none on `trip` or `traj`, so every zone query on C scans all 4,488 trips. C's times on W2, W3, W4, W6 and W7 should be read with that in mind; the effect of an index on them was not measured.
 - The zones are rectangles. Real sea areas have longer, more irregular borders, which would
   raise the border error of design B.
 - UTM zone 32N is used for the whole area (2–17 °E), which is wider than the zone; distances

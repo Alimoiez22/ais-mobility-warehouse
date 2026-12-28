@@ -1,5 +1,11 @@
 # PLAN.md — P1 AIS Mobility Data Warehouse (v1.0, approved)
 
+> **Note (16 December 2026):** This is the original plan from October 2026, kept as a record. The work did not
+> follow it exactly. In particular, sections 5 and 9 describe a division of work between Ali and Claude that was
+> planned, not what happened: Claude proposed most of the initial design decisions, including cleaning rules, and
+> wrote much of the code and drafts of the report. For what actually happened, see "How this project was built" in
+> the [README](README.md#how-this-project-was-built) and the [decision log](docs/decisions.md).
+
 Repo: `ais-mobility-warehouse` | Owner: Ali Moiez | Drafted: Wed 28 Oct 2026
 Status: **APPROVED by Ali on 29 Oct 2026.**
 Items marked **[OPEN]** wait on Ali's answers. Items marked **[VERIFY]** are not yet confirmed from an official source.

@@ -1,20 +1,21 @@
 # AIS Mobility Data Warehouse: data quality, multidimensional modelling and spatial indexing on one day of Danish ship traffic
 
-**Author:** Ali Moiez · **Version:** 1.0 (November 2026) · **Code and data pipeline:** <https://github.com/Alimoiez22/ais-mobility-warehouse> · **Dashboard:** <https://alimoiez22.github.io/ais-mobility-warehouse/>
+**Author:** Ali Moiez · **Version:** 1.1 (December 2026) · **Code and data pipeline:** <https://github.com/Alimoiez22/ais-mobility-warehouse> · **Dashboard:** <https://alimoiez22.github.io/ais-mobility-warehouse/>
 
 ## Abstract
 
-Ships broadcast their position several times a minute through the Automatic Identification System (AIS). Public AIS archives are a rich source for maritime analytics, but the raw files are large and noisy. This project builds a reproducible warehouse on one full day of AIS data from the Danish Maritime Authority (26 October 2026, 15,808,081 reports) using PostgreSQL 18, PostGIS 3.6 and MobilityDB 1.3 in Docker. Three questions are studied. **RQ1:** six logged cleaning rules removed 42.1% of the raw reports; exact duplicates alone account for 38.4%. **RQ2:** a star schema with two fact tables (9,145,393 positions, 4,488 trips) and four dimensions answers eight analytical questions, including ROLLUP, CUBE, spatio-temporal windows and ship-to-ship proximity. **RQ3:** with a 1 GB buffer cache, a GiST index alone made a small spatial window query 12.6× faster than a full scan, and the same index on a spatially sorted copy made it 99× faster (an earlier run with PostgreSQL's default 128 MB cache gave 2.0× and 102×; both runs are kept). Every number is regenerated from the raw file by one command (`make all`).
+Ships broadcast their position several times a minute through the Automatic Identification System (AIS). Public AIS archives are a rich source for maritime analytics, but the raw files are large and noisy. This project builds a reproducible warehouse on one full day of AIS data from the Danish Maritime Authority (26 October 2026, 15,808,081 reports) using PostgreSQL 18, PostGIS 3.6 and MobilityDB 1.3 in Docker. Four questions are studied. **RQ1:** six logged cleaning rules removed 42.1% of the raw reports; exact duplicates alone account for 38.4%. **RQ2:** a star schema with two fact tables (9,145,393 positions, 4,488 trips) and four dimensions answers eight analytical questions, including ROLLUP, CUBE, spatio-temporal windows and ship-to-ship proximity. **RQ3:** with a 1 GB buffer cache, a GiST index alone made a small spatial window query 12.6× faster than a full scan, and the same index on a spatially sorted copy made it 99× faster (an earlier run with PostgreSQL's default 128 MB cache gave 2.0× and 102×; both runs are kept). **RQ4:** the same day is stored as points, grid-cell visits and MobilityDB trips, and the three designs are compared on storage, query time and accuracy. The numbers are regenerated from the raw file by `make all`, and the RQ4 query times by `make compare-bench`.
 
 ## 1. Introduction
 
 AIS was designed for collision avoidance, not analytics. Messages are received by many base stations and satellites, so the same report can arrive several times; transmitters include buoys, base stations and aircraft as well as ships; and positions can be wrong. Before AIS data can answer questions such as "where is traffic densest?" or "which ships came close to each other?", it needs cleaning, a model that fits analytical queries, and storage that keeps spatial queries fast.
 
-This project treats those three needs as research questions:
+This project treats those three needs as research questions, and adds a fourth on storage design:
 
 - **RQ1.** What data-quality problems exist in raw AIS data, and how many rows does each cleaning rule remove?
 - **RQ2.** Can a multidimensional model, following the MultiDim approach of Vaisman and Zimányi, answer realistic maritime questions with OLAP queries?
 - **RQ3.** How much do spatial indexes (none, GiST, SP-GiST) change query latency, and why?
+- **RQ4.** For the same day and the same nine queries, how do a point table, grid-cell visits and MobilityDB trips compare on storage, query time and accuracy?
 
 Streaming, machine learning and cloud services are out of scope.
 
@@ -70,7 +71,7 @@ They share four dimensions (Figure 1): **Ship** (MMSI, name, type, transponder c
 
 ### 3.4 Benchmark design
 
-Three queries on `fact_position` (9.1 M rows): **B1** counts reports in a small window over Copenhagen harbour; **B2** counts reports in a large window over the Great Belt; **B3** finds the ten nearest reports to a point in the Øresund (`ORDER BY geom <-> point LIMIT 10`). Four setups: no index; GiST; SP-GiST; and GiST on a copy of the table physically sorted by location (geohash). Each query ran twice as a warm-up and five times measured. The median and interquartile range are reported, and `EXPLAIN (ANALYZE, BUFFERS)` plans are saved. Environment: Windows 11 laptop, Docker Desktop WSL2 VM with 8 CPUs and 4 GB memory, PostgreSQL 18.4 defaults (`shared_buffers` 128 MB, two parallel workers per query).
+Three queries on `fact_position` (9.1 M rows): **B1** counts reports in a small window over Copenhagen harbour; **B2** counts reports in a large window over the Great Belt; **B3** finds the ten nearest reports to a point in the Øresund (`ORDER BY geom <-> point LIMIT 10`). Four setups: no index; GiST; SP-GiST; and GiST on a copy of the table physically sorted by location (geohash). Each query ran twice as a warm-up and five times measured. The median and interquartile range are reported, and `EXPLAIN (ANALYZE, BUFFERS)` plans are saved. Environment: Windows 11 laptop, Docker Desktop WSL2 VM with 8 CPUs and 4 GB memory, PostgreSQL 18.4, up to two parallel workers per query. The first run used PostgreSQL's default settings (`shared_buffers` 128 MB); the current run uses the settings in `docker-compose.yml` (`shared_buffers` 1 GB).
 
 ## 4. Results
 
@@ -102,7 +103,7 @@ A 10-minute gap breaks voyages at ordinary reception gaps, producing many tiny f
 | # | Question | OLAP technique | Rows | Runtime |
 |---|---|---|---|---|
 | Q1 | Traffic by ship type and part of day | ROLLUP | 126 | 14.1 s |
-| Q2 | Ship type × navigational status with all subtotals | CUBE | 133 | 20.1 s |
+| Q2 | Ship type × navigational status with subtotals (groups of at least 1,000 reports) | CUBE | 133 | 20.1 s |
 | Q3 | Grid cells with the most distinct ships | spatial aggregation | 10 | 7.0 s |
 | Q4 | Ship types in the Øresund 07:00–09:00 | spatial + temporal window | 18 | 130 ms |
 | Q5 | Trips under way between 12:00 and 13:00 | temporal window on trips | 25 | 10 ms |
@@ -116,7 +117,7 @@ The two fact grains turned out to matter. Position-level questions (Q1–Q3) sca
 
 ### 4.4 RQ3: spatial indexes
 
-The benchmark was run twice: on 3 November with PostgreSQL's default settings (128 MB buffer cache) and on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache, decision 31). The explanation below covers both runs; it was revised on 9 December, drafted by Claude and approved by the author.
+The benchmark was run twice: on 3 November with PostgreSQL's default settings (128 MB buffer cache) and on 1 December with the settings now fixed in `docker-compose.yml` (1 GB buffer cache, decision 31). The explanation below covers both runs; it was revised on 9 December, drafted by Claude and approved by the author. On 16 December Claude corrected the page counts and the account of the plans from the saved plans; the author has not yet reviewed that correction.
 
 Current run (1 December 2026, 1 GB buffer cache; median of 5 warm runs, from `results/summary.md`):
 
@@ -134,17 +135,17 @@ Earlier run (3 November 2026, default 128 MB buffer cache, from `results/bench_2
 | B2 large window | 979 ms | 1,099 ms (0.9×) | 1,086 ms (0.9×) | **72.7 ms (13.5×)** |
 | B3 10 nearest | 2,568 ms | **0.57 ms (4,521×)** | 2,277 ms (1.1×) | 0.50 ms (5,115×) |
 
-Medians of five runs; speed-up relative to no index. Data pages read (shared buffers, from the saved plans):
+Medians of five runs; speed-up relative to no index. Pages touched in the current run, table and index together (shared buffers, from the saved plans in `results/bench/plans/`):
 
 | Query | No index | GiST | SP-GiST | GiST, sorted rows |
 |---|---|---|---|---|
-| B1 | 121,939 | 38,127 | 39,170 | 841 |
-| B2 | 121,939 | 101,801 | 106,298 | 3,912 |
+| B1 | 121,939 | 38,131 | 39,149 | 841 |
+| B2 | 121,939 | 101,501 | 106,031 | 3,870 |
 | B3 | 122,015 | 47 | 122,015 | 37 |
 
-The page counts explain the pattern. Positions were stored in time order, so the reports inside any small area were spread over the whole table. For B1 the index found the matching rows quickly, but fetching them still touched 38,127 pages (31% of the table), and for the large window B2 it touched 101,801 pages (83%). Sorting the rows by location put neighbouring positions on the same pages: the same GiST index then touched 45 times fewer pages for B1 and 26 times fewer for B2.
+The page counts explain the pattern. Positions were stored in time order, so the reports inside any small area were spread over the whole table. For B1 the index found the matching rows quickly, but fetching them still touched 38,131 pages (31% as many as the full scan), and for the large window B2 it touched 101,501 pages (83%). Sorting the rows by location put neighbouring positions on the same pages: the same GiST index then touched 45 times fewer pages for B1 and 26 times fewer for B2.
 
-The page counts are the same in both runs, so the plans did not change; the timings changed because of caching. With the default 128 MB buffer cache, those scattered page touches were expensive, and plain GiST on B2 was even slightly slower than a full scan (0.9×). With the 1 GB cache, which can hold most of the 953 MB table, the same touches are cheaper, and plain GiST reaches 12.6× on B1 and 2.7× on B2. The sorted copy was fast in both runs (102× and 99× on B1) because it touches few pages whatever the cache size. The physical order of the data mattered more than the choice between GiST and SP-GiST, which behaved almost identically for window queries, and it made the result much less sensitive to memory settings.
+For B1 the plan is the same in both runs and the page count almost identical (38,127 and 38,131), so the difference comes from the server settings, mainly caching: in the first run all of those pages had to be fetched from outside PostgreSQL's 128 MB buffer cache, and in the second all of them were already in the 1 GB cache. That took plain GiST from 2.0× to 12.6×. For B2 the plan changed as well. In the first run it was parallel and its bitmap became lossy (PostgreSQL remembered many pages only as whole pages and had to recheck their rows), which happens when `work_mem`, then 4 MB, is too small for an exact bitmap; in the second run, with 64 MB, the bitmap was exact and the plan was not parallel. The change on B2 from 0.9× to 2.7× therefore cannot be credited to caching alone. The sorted copy was fast in both runs (102× and 99× on B1) because it touches few pages whatever the cache size. The physical order of the data mattered more than the choice between GiST and SP-GiST, which behaved almost identically for window queries, and it made the result much less sensitive to memory settings.
 
 For nearest-neighbour search the picture is different. GiST supports ordered `<->` scans, so B3 read 47 pages and finished in half a millisecond. With SP-GiST the planner did not use the index for this query: it read the whole table and sorted it, so SP-GiST gave no benefit.
 
@@ -172,18 +173,18 @@ Three points about reading the numbers:
 3. Design C differs from A partly by definition: it interpolates between reports, so it sees a
    ship cross a zone between two reports and places the crossing on the border.
 
-**Interpretation.** *Drafted by Claude from `results/summary.md` and approved by the author on 9 December 2026 ("Yes, approve all"). One point was corrected after approval and before publishing: the first draft said design A was the right choice for small spatial windows, but design B at 1 km answers them faster with small differences, so A's row now says "exact answers" instead.*
+**Interpretation.** *Drafted by Claude from `results/summary.md` and approved by the author on 9 December 2026 ("Yes, approve all"). One point was corrected after approval and before publishing: the first draft said design A was the right choice for small spatial windows, but design B at 1 km answers them faster with small differences, so A's row now says "exact answers" instead. On 16 December Claude added the notes on the missing index for design C and on the 1.5% difference in W5; the author has not yet reviewed them.*
 
 For counts and averages per zone or cell, grid-cell visits (design B at 1 km) are the practical choice. They take 36.5 MB against 1,851 MB for the point table (2%), answer W1, W2, W8 and W9 27 to 51 times faster than design A in warm runs, and stay close to A: mean differences under 0.5% for reports, ships and ship-hours per zone, and exact answers for ships per cell (W8) and average speed per ship type (W9), because B stores the count and the sum of speeds (decision 27).
 
-The surprise was distance. Design B overstates distance per zone by about 25% (W3), and smaller cells do not help: the mean difference is 24.8% at 1 km and 22.6% at 5 km. Trajectories (design C) get distance within 0.5% of design A, and they are the fastest design for ships per hour (W5: 48 ms against 7.7 s for A and 363 ms for B at 1 km). Design A remains the reference when an exact answer is needed, such as the first report of each ship inside a zone (W7), and it is faster than C on the two window queries (W6, W7).
+The surprise was distance. Design B overstates distance per zone by about 25% (W3), and smaller cells do not help: the mean difference is 24.8% at 1 km and 22.6% at 5 km. Trajectories (design C) get distance within 0.5% of design A, and they are the fastest design for ships per hour (W5: 48 ms against 7.7 s for A and 363 ms for B at 1 km), although their counts differ from A by 1.5% on average, while B's are exact. Design A remains the reference when an exact answer is needed, such as the first report of each ship inside a zone (W7), and it is faster than C on the two window queries (W6, W7). Design C was measured without a spatial index: design A has a GiST index on its points, but `dw.fact_trip` has none on `trip` or `traj`, so every zone query on C scans all 4,488 trips. C's times on W2, W3, W4, W6 and W7 should be read with that in mind; the effect of an index on them was not measured.
 
 | Kind of question | Recommended design | Why (from the RQ4 results) |
 |---|---|---|
 | Counts and averages per zone or cell | B, 1 km cells | 2% of A's storage, 27 to 51 times faster, differences under 0.5% |
 | Small spatial windows, first entry into a zone | B, 1 km cells, if small differences are acceptable | W6 in 7 ms and W7 in 14 ms; W7 finds 2 extra ships of 130, times off by about 41 s (RMSE) |
 | Distance travelled, time spent along a path | C, trajectories | Distance within 0.5% of A; B is about 25% too high at any cell size |
-| Ships present per hour | C, trajectories | 48 ms, against 363 ms for B and 7.7 s for A |
+| Ships present per hour | C, trajectories, if a 1.5% difference is acceptable; otherwise B | 48 ms, against 363 ms for B (exact) and 7.7 s for A |
 | Exact answers, or questions no summary was built for | A, point table | Keeps every cleaned report; the reference for the others |
 
 ## 5. Threats to validity
@@ -197,9 +198,9 @@ The surprise was distance. Design B overstates distance per zone by about 25% (W
 
 ## 6. Conclusion
 
-On one day of Danish AIS data, most of the cleaning effort is removing redundancy: 38.4% of reports are exact copies. Truly wrong positions are rare but distort trip-level results out of proportion to their number. A star schema with one fact table per grain answers a broad set of maritime questions with standard OLAP SQL, and the trip grain keeps voyage questions in the millisecond range, while position-level questions take seconds. For spatial queries, how the rows are physically laid out decides whether an index helps: GiST on time-ordered data was barely faster than no index, and GiST on location-ordered data was 102 times faster.
+On one day of Danish AIS data, most of the cleaning effort is removing redundancy: 38.4% of reports are exact copies. Truly wrong positions are rare but distort trip-level results out of proportion to their number. A star schema with one fact table per grain answers a broad set of maritime questions with standard OLAP SQL, and the trip grain keeps voyage questions in the millisecond range, while position-level questions take seconds. For spatial queries, how the rows are physically laid out decides whether an index helps: on the small window, GiST on time-ordered data was 12.6 times faster than no index with a 1 GB buffer cache but only 2.0 times faster with the 128 MB default, while GiST on location-ordered data was about 100 times faster in both cases.
 
-Next steps: detect sustained position offsets (for example by comparing reported and implied speed over a window), repeat the study over a week, and measure cold-cache behaviour on a Linux host.
+Next steps: detect sustained position offsets (for example by comparing reported and implied speed over a window), repeat the study over a week, measure cold-cache behaviour on a Linux host, and repeat RQ4 with a spatial index on the trips.
 
 ## Reproducibility
 

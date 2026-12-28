@@ -1,7 +1,9 @@
 -- W3, design B: the path of a ship is approximated by the centres of the cells it
 -- visited, in order. The step from one visit to the next is credited to the zone of
--- the cell it starts from. Movement inside a cell is invisible, so this underestimates
--- for slow or moored ships and the error grows with the cell size.
+-- the cell it starts from. Movement inside a cell is invisible, which
+-- alone would underestimate, but every change of cell counts as a full centre-to-centre step.
+-- Measured on the real day the total is about 25% too HIGH at both cell sizes
+-- (results/workload/accuracy.csv).
 WITH step AS (
     SELECT cell_size_m, cx, cy,
            lead(cx) OVER w AS next_cx,

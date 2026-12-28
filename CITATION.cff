@@ -5,8 +5,8 @@ abstract: "A reproducible spatiotemporal data warehouse on one day of Danish Mar
 authors:
   - family-names: "Moiez"
     given-names: "Ali"
-version: "1.0.0"
-date-released: "2026-11-04"
+version: "1.1.0"
+date-released: "2026-12-28"
 license: MIT
 repository-code: "https://github.com/Alimoiez22/ais-mobility-warehouse"
 url: "https://alimoiez22.github.io/ais-mobility-warehouse/"

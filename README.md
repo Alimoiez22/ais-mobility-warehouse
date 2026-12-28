@@ -14,15 +14,15 @@ A reproducible spatiotemporal data warehouse built from one day of real ship-tra
 
 ## Key results
 
-All numbers are produced by `make all` from the raw file and stored in [`results/`](results/).
+All numbers are produced from the raw file by `make all` (the RQ4 query times by `make compare-bench`) and stored in [`results/`](results/).
 
 | | Result |
 |---|---|
 | **Data** | 26 Oct 2026, Danish Maritime Authority: 15,808,081 raw reports, 26 columns, 2.86 GB CSV |
 | **RQ1: data quality** | 6 cleaning rules removed 6,662,688 reports (42.1%); 9,145,393 kept. The largest problem by far: **38.4% of raw rows are exact duplicates** |
 | **RQ2: OLAP on a star schema** | 2 fact tables (9.1 M positions, 4,488 trips) and 4 dimensions answer all 8 business questions (ROLLUP, CUBE, spatial window, temporal window, proximity, ranking) |
-| **RQ3: spatial indexes** | With no index a small-area query took 800 ms. A GiST index made it **12.6×** faster (63 ms) although the matching rows were scattered over 38,131 table pages; GiST on a spatially sorted copy read 841 pages and was **99×** faster (8.1 ms). For 10-nearest-ship search GiST was about 4,200× faster; with SP-GiST the planner chose a full table scan. An earlier run with PostgreSQL's default 128 MB buffer cache gave only 2.0× for plain GiST on the same plan: [both runs are kept](results/bench_2026-11-03_default_settings/) |
-| **RQ4: three storage designs** | The same day takes 1,851 MB as 9.1 M points (A), 36 MB as 196,650 visits to 1 km cells and 8 MB as 45,161 visits to 5 km cells (B), and 224 MB as 4,488 MobilityDB trips (C). On nine queries, warm cache, B was 21–67× (1 km) and 83–469× (5 km) faster than A. B gave exactly A's answers on the three queries with no zone border (ships per hour, ships per 5 km square, speed per ship type) but was about 25% off on distance sailed per zone, where C was within 0.5%. C was slower than A on two of its six queries. [Tables](results/summary.md#rq4-three-ways-to-store-the-same-positions) |
+| **RQ3: spatial indexes** | With no index a small-area query took 800 ms. A GiST index made it **12.6×** faster (63 ms) although it still had to read 38,131 pages, because the matching rows are scattered over the table; GiST on a spatially sorted copy read 841 pages and was **99×** faster (8.1 ms). For 10-nearest-ship search GiST was about 4,200× faster; with SP-GiST the planner chose a full table scan. An earlier run with PostgreSQL's default 128 MB buffer cache gave only 2.0× for plain GiST on the same plan: [both runs are kept](results/bench_2026-11-03_default_settings/) |
+| **RQ4: three storage designs** | The same day takes 1,851 MB as 9.1 M points (A), 36 MB as 196,650 visits to 1 km cells and 8 MB as 45,161 visits to 5 km cells (B), and 224 MB as 4,488 MobilityDB trips (C). On nine queries, warm cache, B was 21–67× (1 km) and 83–469× (5 km) faster than A. B gave exactly A's answers on the three queries with no zone border (ships per hour, ships per 5 km square, speed per ship type) but was about 25% off on distance sailed per zone, where C was within 0.5%. C, measured without a spatial index, was slower than A on two of its six queries. [Tables](results/summary.md#rq4-three-ways-to-store-the-same-positions) |
 
 ## Research questions
 
@@ -197,6 +197,7 @@ A full run takes about 1.5 hours on a laptop, plus the download. Steps can be re
 - Cleaning rule 6 removes isolated position jumps only. Ships whose positions are wrong for a long stretch are not caught; 5 of 4,488 trips still average more than 50 knots.
 - All times are measured on one laptop inside Docker's WSL2 VM with 4 GB of memory, with the benchmark client on the same machine. Absolute times will differ elsewhere; the relative differences and the page counts are the result. The index benchmark (RQ3) is warm-cache only; the design comparison (RQ4) also has cold-cache runs.
 - The design comparison covers one day. It says nothing about a month of data or a cluster; for scale see TDWbench (below).
+- Design C was measured without a spatial index: design A has a GiST index on its points, but `dw.fact_trip` has none on `trip` or `traj`, so every zone query on C scans all 4,488 trips. C's times on W2, W3, W4, W6 and W7 should be read with that in mind; the effect of an index on them was not measured.
 - The zones of the design comparison are seven rectangles chosen for this project, not real sea-area boundaries.
 - Staging and warehouse tables are `UNLOGGED` for load speed, so an unclean database shutdown empties them; `make load` rebuilds them from the source file.
 
@@ -204,7 +205,7 @@ A full run takes about 1.5 hours on a laptop, plus the download. Steps can be re
 
 This project follows existing work and does not claim novelty.
 
-- **MobilityDB workshop, chapter "Managing Ship Trajectories (AIS)"** ([PDF](https://mobilitydb.github.io/MobilityDB-workshop/master/mobilitydb-workshop.pdf)): loading a DMA daily file and building `tgeompoint` trips per ship. The trip construction here follows it. The workshop does not clean the data; the six logged cleaning rules, the star schema and the benchmarks are added here.
+- **MobilityDB workshop, chapter "Managing Ship Trajectories (AIS)"** ([PDF](https://mobilitydb.github.io/MobilityDB-workshop/master/mobilitydb-workshop.pdf)): loading a DMA daily file and building `tgeompoint` trips per ship. The trip construction here follows it and adds the split at reporting gaps. The workshop does only basic cleaning (a coordinate window and one row per ship and timestamp) and states that thorough cleaning is out of its scope; the six logged cleaning rules, the star schema and the benchmarks are added here.
 - **TDWbench**: Moussa, Bimonte and Wrembel, *How to Implement your Trajectory Data Warehouse? Design and Evaluation*, Workshops of EDBT/ICDT 2026 ([CEUR-WS Vol. 4192](https://ceur-ws.org/Vol-4192/BMDA-paper1.pdf)). It compares a point-based and a cell-based warehouse schema on DMA AIS data by storage, query time and RMSE. RQ4 follows that idea on one day of data and adds MobilityDB trips as a third design, cold-cache runs, and a written definition of what each design computes per query.
 - **ULB INFO-H-415 (Advanced Databases)** has an assignment on MobilityDB with DMA AIS data. This project was not done for that course but covers similar ground.
 - **MultiDim model**: Vaisman and Zimányi, *Data Warehouse Systems* (2nd ed., Springer 2022), for the conceptual schema.
@@ -219,7 +220,7 @@ Contains data from the Danish Maritime Authority that is used in accordance with
 
 The day was the newest full day available on 29 Oct 2026, and a normal 24-hour day (the daylight-saving change was on 25 Oct). The dashboard coastline is Natural Earth 1:10m land (public domain), via the `world-atlas` 2.0.2 package.
 
-Terms, as checked on 4 Nov 2026 in DMA's [AIS data management policy](https://dma.dk/safety-at-sea/navigational-information/ais-data/ais-data-management-policy-): access is granted under the Danish act on the further use of public sector information (act no. 596 of 24 June 2005); DMA does not guarantee the correctness of the data; and the data must not be combined with other data in a way that makes persons identifiable. For that last reason the dashboard withholds the names of pleasure and sailing boats, which are usually privately owned. The policy does not address redistribution, so the raw files are not redistributed. The Danish land-based AIS system is now operated by the Danish Emergency Management Agency.
+Terms, as checked on 4 Nov 2026 in DMA's [AIS data management policy](https://dma.dk/safety-at-sea/navigational-information/ais-data/ais-data-management-policy): access is granted under the Danish act on the further use of public sector information (act no. 596 of 24 June 2005); DMA does not guarantee the correctness of the data; and the data must not be combined with other data in a way that makes persons identifiable. For that last reason the dashboard withholds the names of pleasure and sailing boats, which are usually privately owned. The policy does not address redistribution, so the raw files are not redistributed. The Danish land-based AIS system is now operated by the Danish Emergency Management Agency.
 
 ## How this project was built
 
